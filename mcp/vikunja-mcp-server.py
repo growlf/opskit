@@ -6,6 +6,7 @@ Tools:
   vikunja_create_task         Create a task in a project, resolved by name, with
                                optional priority/due date/assignees/labels, and
                                report the task's URL (opskit issue #396)
+  vikunja_add_comment         Add a comment to an existing task
   vikunja_complete_task       Mark a task as done (requires human approval code)
   vikunja_delete_task         Delete a task (requires human approval code)
 
@@ -179,6 +180,16 @@ class VikunjaClient:
         resp = self.session.put(
             f"{self.base_url}/api/v1/tasks/{task_id}/labels",
             json={"label_id": label_id},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        return resp.json()
+
+    def add_comment(self, task_id, comment: str) -> dict:
+        """Add a comment to an existing task (pure additive write, unguarded)."""
+        resp = self.session.put(
+            f"{self.base_url}/api/v1/tasks/{task_id}/comments",
+            json={"comment": comment},
             timeout=15,
         )
         resp.raise_for_status()
@@ -556,6 +567,49 @@ def vikunja_create_task(
         if warnings:
             out["warnings"] = warnings
         return json.dumps(out, indent=2)
+    except (LookupError, ValueError, RuntimeError) as e:
+        return json.dumps({"error": str(e)})
+    except requests.HTTPError as e:
+        return json.dumps({"error": f"Vikunja API error ({_http_error_detail(e)})"})
+    except Exception as e:
+        return json.dumps({"error": str(e)})
+
+
+@mcp.tool()
+def vikunja_add_comment(
+    tenant: str,
+    task_id: int,
+    comment: str,
+) -> str:
+    """
+    Add a comment to an existing task and report its id and the task's URL.
+
+    A comment is an additive write (it never deletes or completes anything),
+    so -- unlike the complete/delete tools -- it takes no approval code.
+
+    Args:
+        tenant: Tenant name (e.g. 'client1'; see mcp/tenants-vikunja.local.json).
+        task_id: Existing Vikunja task API integer ID to comment on.
+        comment: Comment text (required).
+    """
+    if tenant not in TENANTS:
+        return f"Invalid tenant '{tenant}'. Choose: {', '.join(TENANTS.keys())}"
+    if not comment or not comment.strip():
+        return json.dumps({"error": "comment is required"})
+    if not isinstance(task_id, int) or isinstance(task_id, bool) or task_id < 1:
+        return json.dumps({"error": f"task_id must be a positive integer, got {task_id}"})
+
+    try:
+        client = get_client(tenant)
+        result = client.add_comment(task_id, comment.strip()) or {}
+        base_url = TENANTS[tenant]["base_url"].rstrip("/")
+        return json.dumps({
+            "tenant": tenant,
+            "status": "commented",
+            "task_id": task_id,
+            "comment_id": result.get("id"),
+            "url": f"{base_url}/tasks/{task_id}",
+        }, indent=2)
     except (LookupError, ValueError, RuntimeError) as e:
         return json.dumps({"error": str(e)})
     except requests.HTTPError as e:

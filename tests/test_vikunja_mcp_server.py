@@ -384,3 +384,63 @@ def test_negative_repeat_after_returns_error_before_any_call(mod, wire_client):
     assert "error" in result
     wire_client.list_projects.assert_not_called()
     wire_client.create_task.assert_not_called()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# vikunja_add_comment
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_add_comment_invalid_tenant(mod):
+    result = mod.vikunja_add_comment(tenant="nope", task_id=7, comment="hi")
+    assert "Invalid tenant" in result
+    assert TENANT in result
+
+
+def test_add_comment_missing_comment_returns_error(mod, wire_client):
+    result = json.loads(mod.vikunja_add_comment(tenant=TENANT, task_id=7, comment="   "))
+    assert "error" in result
+    wire_client.add_comment.assert_not_called()
+
+
+def test_add_comment_nonpositive_task_id_returns_error(mod, wire_client):
+    result = json.loads(mod.vikunja_add_comment(tenant=TENANT, task_id=0, comment="hi"))
+    assert "error" in result
+    wire_client.add_comment.assert_not_called()
+
+
+def test_add_comment_success_reports_comment_id_task_id_and_url(mod, wire_client):
+    wire_client.add_comment.return_value = {"id": 42, "comment": "hello"}
+
+    result = json.loads(mod.vikunja_add_comment(tenant=TENANT, task_id=7, comment="hello"))
+
+    wire_client.add_comment.assert_called_once_with(7, "hello")
+    assert result["status"] == "commented"
+    assert result["task_id"] == 7
+    assert result["comment_id"] == 42
+    assert result["url"] == f"{BASE_URL}/tasks/7"
+
+
+def test_add_comment_strips_incidental_whitespace(mod, wire_client):
+    wire_client.add_comment.return_value = {"id": 5}
+
+    result = json.loads(mod.vikunja_add_comment(tenant=TENANT, task_id=9, comment="  hi  "))
+
+    wire_client.add_comment.assert_called_once_with(9, "hi")
+    assert result["comment_id"] == 5
+
+
+def test_add_comment_api_error_body_is_surfaced(mod, wire_client):
+    wire_client.add_comment.side_effect = http_error(400, {"message": "task not found"})
+
+    result = json.loads(mod.vikunja_add_comment(tenant=TENANT, task_id=7, comment="hi"))
+
+    assert "error" in result
+    assert "task not found" in result["error"]
+
+
+def test_add_comment_missing_token_env_var_is_actionable(mod):
+    result = json.loads(mod.vikunja_add_comment(tenant=TENANT, task_id=7, comment="hi"))
+
+    assert "error" in result
+    assert "VIKUNJA_CLIENT1_TOKEN" in result["error"]

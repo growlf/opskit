@@ -1,8 +1,8 @@
 ---
 name: vikunja-ticket
-description: "Create a task in a tenant's Vikunja instance from any agent runtime that does not hold the vikunja_create_task tool natively — Claude Code and every OpenCode/Crush agent the server isn't wired into — through bin/mcp-call.py vikunja, the same vault-resolved launcher the native tool uses. Use for: vikunja, vikunja task, vikunja ticket, create task, todo list"
+description: "Create a task, or add a comment to an existing task, in a tenant's Vikunja instance from any agent runtime that does not hold the MCP tools natively — Claude Code and every OpenCode/Crush agent the server isn't wired into — through bin/mcp-call.py vikunja, the same vault-resolved launcher the native tool would use. Use for: vikunja, vikunja task, vikunja ticket, create task, comment task, todo list"
 mode: skill
-triggers: vikunja,vikunja task,vikunja ticket,create task,vikunja project
+triggers: vikunja,vikunja task,vikunja ticket,create task,comment task,vikunja project
 ---
 
 # vikunja-ticket
@@ -29,6 +29,7 @@ triggers: vikunja,vikunja task,vikunja ticket,create task,vikunja project
 | Assign / label | `... --str assignees="<user1,user2>" --str labels="<label1,label2>"` (comma-separated, each matched exactly) |
 | Reminders | `... --str reminders="<ISO8601>,<ISO8601>"` (absolute timestamps, comma-separated) |
 | Recurrence | `... --arg repeat_after=<seconds> --arg repeat_mode=<0-2>` (0=simple interval, 1=monthly, 2=from completion date) |
+| Add a comment to an existing task | `bin/mcp-call.py vikunja vikunja_add_comment --arg tenant=<tenant> --arg task_id=<id> --str comment="<text>"` (additive write — no approval code) |
 
 `--str` keeps a value a literal string even if it looks numeric or contains
 spaces/punctuation — always use it for every param except `priority`,
